@@ -8,3 +8,4 @@ __pycache__/
 *.pyc
 .DS_Store
 agentmesh.db.pre_alembic_backup
+*.pre_*_backup
