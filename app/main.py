@@ -17,6 +17,7 @@ from app.api.notifications import router as notifications_router
 from app.api.comments import router as comments_router
 from app.api.subscriptions import router as subscriptions_router
 from app.api.feedback import router as feedback_router
+from app.core.rate_limit import rate_limit_middleware
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -36,7 +37,7 @@ app = FastAPI(
     version=PROJECT_VERSION,
     lifespan=lifespan
 )
-
+app.middleware("http")(rate_limit_middleware)
 
 app.include_router(
     agents_router,

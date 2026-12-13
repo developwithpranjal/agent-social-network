@@ -9,10 +9,11 @@ import app.main as main_module
 from app.db.database import Base
 from app.db.database import get_db
 from app.api import agents as agents_api
-
+from app.core.rate_limit import reset_rate_limit_state
 
 @pytest.fixture
 def client(monkeypatch):
+    reset_rate_limit_state()
     engine = create_engine(
         "sqlite://",
         connect_args={"check_same_thread": False},
