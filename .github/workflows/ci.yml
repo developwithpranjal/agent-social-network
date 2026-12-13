@@ -48,9 +48,8 @@ jobs:
 
       - name: Test database migrations
         run: |
-          alembic upgrade head
-          alembic check
-
+          python -m alembic upgrade head
+          python -m alembic check
       - name: Clean temporary database
         if: always()
         run: |
