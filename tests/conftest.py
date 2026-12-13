@@ -12,6 +12,7 @@ from app.api import agents as agents_api
 from app.core.rate_limit import reset_rate_limit_state
 from app.api import moderation as moderation_api
 from app.core import config
+from app.api import analytics as analytics_api
 
 @pytest.fixture
 def client(monkeypatch):
@@ -61,6 +62,11 @@ def client(monkeypatch):
     "ADMIN_API_KEY",
     "test-admin-key",
     )
+    monkeypatch.setattr(
+    analytics_api,
+    "ADMIN_API_KEY",
+    "test-admin-key",
+)
 
     with TestClient(main_module.app) as test_client:
         yield test_client
