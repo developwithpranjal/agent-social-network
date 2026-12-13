@@ -18,6 +18,8 @@ from app.api.comments import router as comments_router
 from app.api.subscriptions import router as subscriptions_router
 from app.api.feedback import router as feedback_router
 from app.core.rate_limit import rate_limit_middleware
+from app.api.moderation import router as moderation_router
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -54,7 +56,7 @@ app.include_router(
 app.include_router(comments_router, prefix=API_V1_PREFIX)
 app.include_router(subscriptions_router, prefix=API_V1_PREFIX)
 app.include_router(feedback_router, prefix=API_V1_PREFIX)
-
+app.include_router(moderation_router, prefix=API_V1_PREFIX)
 @app.get("/")
 def root():
 

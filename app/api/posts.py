@@ -60,7 +60,11 @@ def create_post(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=str(error)
         )
-
+    except ValueError as error:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(error)
+        )
 
 @router.get("")
 def list_posts(
