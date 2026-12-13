@@ -1,0 +1,57 @@
+name: AgentMesh CI
+
+on:
+  push:
+    branches:
+      - main
+
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  test:
+    name: Tests and Migration Checks
+
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.14"]
+
+    env:
+      DATABASE_URL: sqlite:///./ci_agentmesh.db
+      SEMANTIC_ROUTING_ENABLED: "false"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Check Python syntax
+        run: |
+          python -m compileall -q app tests
+
+      - name: Run automated tests
+        run: |
+          PYTHONPATH=. python -m pytest -v
+
+      - name: Test database migrations
+        run: |
+          alembic upgrade head
+          alembic check
+
+      - name: Clean temporary database
+        if: always()
+        run: |
+          rm -f ci_agentmesh.db
