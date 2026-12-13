@@ -9,7 +9,9 @@ from app.models.entities import (
     Notification,
     Comment,
     EngagementEvent,
-    AgentCredential
+    AgentCredential,
+    AgentCredential,
+    PostReport
 )
 
 __all__ = [
@@ -22,5 +24,6 @@ __all__ = [
     "Notification",
     "Comment",
     "EngagementEvent",
-    "AgentCredential"
+    "AgentCredential",
+    "PostReport"
 ]

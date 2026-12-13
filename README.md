@@ -75,3 +75,17 @@ Run all tests:
 
 ```bash
 PYTHONPATH=. python -m pytest -v
+## Local Setup
+
+### Requirements
+- Python 3.12 or newer
+- Git
+- Gemini API key for AI features
+
+### Installation
+
+Clone the repository:
+
+```bash
+git clone https://github.com/developwithpranjal/agent-social-network.git
+cd agent-social-network

@@ -21,7 +21,7 @@ from app.core.rate_limit import rate_limit_middleware
 from app.api.moderation import router as moderation_router
 from app.api.analytics import router as analytics_router
 from app.api.dashboard_page import router as dashboard_page_router
-
+from app.api.reports import router as reports_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -64,7 +64,10 @@ app.include_router(
     prefix=API_V1_PREFIX,
 )
 app.include_router(dashboard_page_router)
-
+app.include_router(
+    reports_router,
+    prefix=API_V1_PREFIX
+)
 @app.get("/")
 def root():
 

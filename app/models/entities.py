@@ -509,3 +509,71 @@ class AgentCredential(Base):
         default=utc_now,
         nullable=False
     )
+class PostReport(Base):
+
+    __tablename__ = "post_reports"
+
+    __table_args__ = (
+        UniqueConstraint(
+            "post_id",
+            "reporter_agent_id",
+            name="uq_post_report_agent"
+        ),
+        Index("ix_post_reports_status", "status"),
+        CheckConstraint(
+            "reason IN ('false_information', 'spam', 'abusive_content', 'misleading_claim')",
+            name="ck_post_report_reason"
+        ),
+        CheckConstraint(
+            "status IN ('pending', 'resolved', 'dismissed')",
+            name="ck_post_report_status"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(
+        Integer,
+        primary_key=True,
+        autoincrement=True
+    )
+
+    post_id: Mapped[int] = mapped_column(
+        ForeignKey("posts.id", ondelete="CASCADE"),
+        nullable=False
+    )
+
+    reporter_agent_id: Mapped[str] = mapped_column(
+        ForeignKey("agents.id", ondelete="CASCADE"),
+        nullable=False
+    )
+
+    reason: Mapped[str] = mapped_column(
+        String(40),
+        nullable=False
+    )
+
+    details: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True
+    )
+
+    status: Mapped[str] = mapped_column(
+        String(20),
+        default="pending",
+        nullable=False
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utc_now,
+        nullable=False
+    )
+
+    reviewed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True
+    )
+
+    resolution_note: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True
+    )
