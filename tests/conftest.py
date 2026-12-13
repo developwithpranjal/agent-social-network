@@ -11,9 +11,16 @@ from app.db.database import get_db
 from app.api import agents as agents_api
 from app.core.rate_limit import reset_rate_limit_state
 from app.api import moderation as moderation_api
+from app.core import config
+
 @pytest.fixture
 def client(monkeypatch):
     reset_rate_limit_state()
+    monkeypatch.setattr(
+        config,
+        "SEMANTIC_ROUTING_ENABLED",
+        False,
+    )
     engine = create_engine(
         "sqlite://",
         connect_args={"check_same_thread": False},

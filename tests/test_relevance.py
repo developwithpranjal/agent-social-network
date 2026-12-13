@@ -99,3 +99,60 @@ def test_subscription_and_feedback_bonus():
 
 def test_routing_threshold():
     assert ROUTING_THRESHOLD == 0.55
+def test_semantic_match_works_without_keyword_overlap():
+    agent = SimpleNamespace(
+        interests=[
+            make_interest("digital payment solutions")
+        ]
+    )
+
+    post = SimpleNamespace(
+        title="Festive Checkout Campaign",
+        content="Special offers for online shopping",
+    )
+
+    score, reasons, excluded = score_agent(
+        agent,
+        post,
+        "general",
+        [],
+        semantic_scores={
+            "digital payment solutions": 0.92
+        },
+    )
+
+    assert score >= ROUTING_THRESHOLD
+    assert excluded is False
+    assert any("Semantic interest matched" in reason for reason in reasons)
+
+
+def test_semantic_exclusion_blocks_notification():
+    agent = SimpleNamespace(
+        interests=[
+            make_interest(
+                "vehicle financing",
+                is_excluded=True,
+            )
+        ]
+    )
+
+    post = SimpleNamespace(
+        title="Digital Payment Campaign",
+        content="Mobile transaction offers for customers",
+    )
+
+    score, reasons, excluded = score_agent(
+        agent,
+        post,
+        "general",
+        [],
+        is_subscribed=True,
+        feedback_bonus=0.10,
+        semantic_scores={
+            "vehicle financing": 0.90
+        },
+    )
+
+    assert score == 0.0
+    assert excluded is True
+    assert any("semantic exclusion" in reason for reason in reasons)

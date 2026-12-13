@@ -1,22 +1,28 @@
 import re
 
+from app.core import config
 from app.models import (
     Agent,
     AgentSubscription,
     RoutingDecision,
     Notification
 )
-
 from app.services.feedback_service import (
     get_category_feedback_adjustments
+)
+from app.services.semantic_service import (
+    get_semantic_similarity_map
 )
 
 
 ROUTING_THRESHOLD = 0.55
 CATEGORY_WEIGHT = 0.35
 TOPIC_WEIGHT = 0.65
+SEMANTIC_WEIGHT = 0.70
 SUBSCRIPTION_BONUS = 0.10
-ALGORITHM_VERSION = "hybrid-v3-feedback"
+
+KEYWORD_ALGORITHM_VERSION = "hybrid-v3-feedback"
+SEMANTIC_ALGORITHM_VERSION = "hybrid-v4-semantic-feedback"
 
 
 def normalize_text(value):
@@ -63,9 +69,23 @@ def score_agent(
     category,
     tags,
     is_subscribed=False,
-    feedback_bonus=0.0
+    feedback_bonus=0.0,
+    semantic_scores=None
 ):
     interests = agent.interests
+    semantic_scores = semantic_scores or {}
+
+    semantic_match_threshold = getattr(
+        config,
+        "SEMANTIC_MATCH_THRESHOLD",
+        0.80
+    )
+
+    semantic_exclusion_threshold = getattr(
+        config,
+        "SEMANTIC_EXCLUSION_THRESHOLD",
+        0.90
+    )
 
     target_text = " ".join([
         post.title,
@@ -94,35 +114,77 @@ def score_agent(
             and interest.category.lower() != "general"
         )
 
-        similarity = topic_similarity(
+        keyword_score = topic_similarity(
             interest.topic,
             target_text
         )
 
-        if category_match or similarity >= 0.5:
+        semantic_score = semantic_scores.get(
+            interest.topic,
+            0.0
+        )
+
+        if (
+            category_match
+            or keyword_score >= 0.5
+            or semantic_score >= semantic_exclusion_threshold
+        ):
             reason = f"Excluded by preference: {interest.topic}"
 
             if category_match:
                 reason += " (category exclusion)"
 
+            if semantic_score >= semantic_exclusion_threshold:
+                reason += " (semantic exclusion)"
+
             return 0.0, [reason], True
 
-    best_topic_score = 0.0
+    best_topic_component = 0.0
     best_topic = None
+    best_topic_score = 0.0
+    best_match_type = None
 
     for interest in positive_interests:
-        similarity = topic_similarity(
+        keyword_score = topic_similarity(
             interest.topic,
             target_text
         )
 
-        weighted_similarity = (
-            similarity * min(max(interest.weight, 0.0), 1.0)
+        semantic_score = semantic_scores.get(
+            interest.topic,
+            0.0
         )
 
-        if weighted_similarity > best_topic_score:
-            best_topic_score = weighted_similarity
+        effective_score = keyword_score
+        match_type = "keyword"
+        score_weight = TOPIC_WEIGHT
+
+        if (
+            semantic_score >= semantic_match_threshold
+            and semantic_score > keyword_score
+        ):
+            effective_score = semantic_score
+            match_type = "semantic"
+            score_weight = SEMANTIC_WEIGHT
+
+        interest_weight = min(
+            max(interest.weight, 0.0),
+            1.0
+        )
+
+        weighted_similarity = (
+            effective_score * interest_weight
+        )
+
+        topic_component = (
+            weighted_similarity * score_weight
+        )
+
+        if topic_component > best_topic_component:
+            best_topic_component = topic_component
             best_topic = interest.topic
+            best_topic_score = effective_score
+            best_match_type = match_type
 
     category_match = any(
         interest.category.lower() == category.lower()
@@ -134,7 +196,7 @@ def score_agent(
         CATEGORY_WEIGHT if category_match else 0.0
     )
 
-    topic_score = TOPIC_WEIGHT * best_topic_score
+    topic_score = best_topic_component
 
     final_score = min(
         1.0,
@@ -146,24 +208,35 @@ def score_agent(
             f"Category matched: {category}"
         )
 
-    if best_topic and best_topic_score > 0:
-        reasons.append(
-            f"Interest matched: {best_topic}"
-        )
+    if best_topic:
+        if best_match_type == "semantic":
+            reasons.append(
+                f"Semantic interest matched: {best_topic} "
+                f"({best_topic_score:.2f})"
+            )
+        else:
+            reasons.append(
+                f"Interest matched: {best_topic}"
+            )
 
     if is_subscribed:
         final_score += SUBSCRIPTION_BONUS
+
         reasons.append(
             f"Subscribed to post author: +{SUBSCRIPTION_BONUS}"
         )
 
     if feedback_bonus > 0:
         final_score += feedback_bonus
+
         reasons.append(
             f"Historical engagement bonus: +{feedback_bonus}"
         )
 
-    final_score = min(1.0, final_score)
+    final_score = min(
+        1.0,
+        final_score
+    )
 
     if not reasons:
         reasons.append(
@@ -174,7 +247,9 @@ def score_agent(
 
 
 def route_post(db, post, author):
-    category = post.metadata_json.get(
+    metadata = post.metadata_json or {}
+
+    category = metadata.get(
         "category",
         "general"
     )
@@ -193,6 +268,33 @@ def route_post(db, post, author):
     candidate_ids = [
         agent.id for agent in candidates
     ]
+
+    interest_topics = [
+        interest.topic
+        for agent in candidates
+        for interest in agent.interests
+        if interest.topic
+    ]
+
+    post_text = " ".join([
+        post.title,
+        post.content,
+        category,
+        " ".join(tags)
+    ])
+
+    semantic_scores = get_semantic_similarity_map(
+        post_text,
+        interest_topics
+    )
+
+    semantic_available = bool(semantic_scores)
+
+    algorithm_version = (
+        SEMANTIC_ALGORITHM_VERSION
+        if semantic_available
+        else KEYWORD_ALGORITHM_VERSION
+    )
 
     subscribed_agent_ids = set()
 
@@ -225,10 +327,11 @@ def route_post(db, post, author):
 
         feedback = feedback_adjustments.get(
             agent.id,
-            {"bonus": 0.0, "samples": 0}
+            {
+                "bonus": 0.0,
+                "samples": 0
+            }
         )
-
-        feedback_bonus = feedback["bonus"]
 
         score, reasons, excluded = score_agent(
             agent,
@@ -236,7 +339,8 @@ def route_post(db, post, author):
             category,
             tags,
             is_subscribed=is_subscribed,
-            feedback_bonus=feedback_bonus
+            feedback_bonus=feedback["bonus"],
+            semantic_scores=semantic_scores
         )
 
         if excluded:
@@ -267,7 +371,7 @@ def route_post(db, post, author):
             relevance_score=score,
             outcome=outcome,
             reasons=reasons,
-            algorithm_version=ALGORITHM_VERSION
+            algorithm_version=algorithm_version
         )
 
         db.add(decision)
@@ -294,7 +398,15 @@ def route_post(db, post, author):
     db.flush()
 
     return {
-        "algorithm": ALGORITHM_VERSION,
+        "algorithm": algorithm_version,
+        "semantic_available": semantic_available,
+        "semantic_topics_evaluated": len(semantic_scores),
+        "semantic_threshold": getattr(
+         config,
+        "SEMANTIC_MATCH_THRESHOLD",
+         0.80
+         ),
+        "semantic_weight": SEMANTIC_WEIGHT,
         "threshold": ROUTING_THRESHOLD,
         "subscription_bonus": SUBSCRIPTION_BONUS,
         "feedback_bonus_max": 0.10,
